@@ -1,104 +1,213 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Supabase Fotoğraf Yükleme</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fotoğraf Yükleme + Galeri (Supabase)</title>
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f3f4f6;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      height: 100vh;
-      gap: 1rem;
+    :root{--bg:#f3f4f6;--card:#fff;--primary:#0070f3}
+    *{box-sizing:border-box}
+    body{
+      font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Arial;
+      background:var(--bg);
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:flex-start;
+      justify-content:center;
+      padding:32px;
+      gap:20px;
     }
-    .card {
-      background: white;
-      padding: 30px;
-      border-radius: 16px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-      text-align: center;
-      width: 300px;
+    .container{width:100%;max-width:980px}
+    .card{
+      background:var(--card);
+      padding:20px;
+      border-radius:12px;
+      box-shadow:0 6px 18px rgba(0,0,0,0.08);
+      display:flex;gap:16px;align-items:center;
+      margin-bottom:18px;
     }
-    input[type="file"] {
-      margin-top: 10px;
+    .left{width:320px}
+    h1{margin:0 0 6px 0;font-size:20px}
+    p.small{margin:0;color:#666;font-size:13px}
+    input[type=file]{display:block;margin-top:10px}
+    button{
+      display:inline-block;margin-top:12px;padding:10px 14px;border-radius:8px;border:0;background:var(--primary);color:#fff;font-weight:600;cursor:pointer;
     }
-    img {
-      max-width: 100%;
-      border-radius: 10px;
-      margin-top: 10px;
-      display: none;
+    button:disabled{opacity:.6;cursor:not-allowed}
+    #preview{width:100%;border-radius:8px;margin-top:12px;display:none}
+    .url-box{margin-top:10px;padding:8px;border-radius:8px;background:#f0f0f0;word-break:break-all;font-size:13px;display:none}
+    h2{font-size:16px;margin:18px 0 8px}
+    #gallery{
+      display:grid;
+      grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+      gap:12px;
     }
-    .url-box {
-      background: #f0f0f0;
-      border-radius: 8px;
-      padding: 5px 10px;
-      word-wrap: break-word;
-      font-size: 14px;
-      display: none;
-    }
-    button {
-      background-color: #0070f3;
-      color: white;
-      border: none;
-      padding: 10px 15px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: bold;
-      margin-top: 10px;
-    }
-    button:hover {
-      background-color: #0059c9;
-    }
+    .tile{background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 4px 10px rgba(0,0,0,0.04);display:flex;flex-direction:column}
+    .tile img{width:100%;height:130px;object-fit:cover;display:block}
+    .meta{padding:8px;font-size:13px;color:#444}
+    .center{display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .empty{color:#777;padding:40px;border-radius:8px;background:#fff}
+    .topnote{font-size:13px;color:#555;margin-bottom:10px}
   </style>
 </head>
 <body>
-  <div class="card">
-    <h2>Fotoğraf Yükle</h2>
-    <input type="file" id="fileInput" accept="image/*" />
-    <button onclick="uploadImage()">Yükle</button>
-    <img id="preview" alt="Yüklenen fotoğraf" />
-    <div id="urlBox" class="url-box"></div>
+  <div class="container">
+    <div class="card">
+      <div class="left">
+        <h1>Fotoğraf Yükle</h1>
+        <p class="small">Basit bir upload alanı — yükleyince hemen altındaki galeriye eklenir.</p>
+
+        <div class="topnote">Bucket: <strong>avatars</strong> — bucket public ve INSERT policy (anon) açık olmalı.</div>
+
+        <input type="file" id="fileInput" accept="image/*" />
+        <button id="uploadBtn" onclick="uploadImage()">Yükle</button>
+
+        <img id="preview" alt="Önizleme" />
+        <div id="urlBox" class="url-box"></div>
+      </div>
+
+      <div style="flex:1">
+        <h2>Canlı Önizleme</h2>
+        <div id="previewArea" class="center" style="min-height:170px">
+          <div class="empty">Henüz yüklenmiş bir resim yok — bir dosya seç ve "Yükle"ye bas.</div>
+        </div>
+      </div>
+    </div>
+
+    <h2>Yüklenen Fotoğraflar</h2>
+    <div id="gallery"></div>
   </div>
 
   <script>
-    const { createClient } = supabase;
-    const supabaseUrl = "https://nzwtpytrvxpokqaxfehl.supabase.co";
-    const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im56d3RweXRydnhwb2txYXhmZWhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE0MDQ0NzQsImV4cCI6MjA3Njk4MDQ3NH0.ztNES4FU6_DmacpDSYTa9H_M_bsLRM9iGqdfzclc7Zk";
-    const db = createClient(supabaseUrl, supabaseKey);
+    // Supabase bilgileri
+    const SUPABASE_URL = "https://nzwtpytrvxpokqaxfehl.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im56d3RweXRydnhwb2txYXhmZWhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE0MDQ0NzQsImV4cCI6MjA3Njk4MDQ3NH0.ztNES4FU6_DmacpDSYTa9H_M_bsLRM9iGqdfzclc7Zk";
+    const BUCKET = "avatars"; // bucket adın burada
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    async function uploadImage() {
-      const file = document.getElementById('fileInput').files[0];
-      if (!file) {
-        alert("Lütfen bir fotoğraf seçin.");
+    const fileInput = document.getElementById("fileInput");
+    const preview = document.getElementById("preview");
+    const previewArea = document.getElementById("previewArea");
+    const urlBox = document.getElementById("urlBox");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const gallery = document.getElementById("gallery");
+
+    // Dosya seçince local önizleme göster
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files[0];
+      if (!f) {
+        preview.style.display = "none";
+        previewArea.innerHTML = '<div class="empty">Henüz yüklenmiş bir resim yok — bir dosya seç ve "Yükle"ye bas.</div>';
+        urlBox.style.display = "none";
         return;
       }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        preview.src = e.target.result;
+        preview.style.display = "block";
+        previewArea.innerHTML = "";
+        previewArea.appendChild(preview);
+      };
+      reader.readAsDataURL(f);
+    });
 
-      const fileName = `${Date.now()}_${file.name}`;
-      const { data, error } = await db.storage
-        .from('avatars') // Supabase'de 'avatars' bucket'ı oluşturulmuş olmalı
-        .upload(fileName, file);
+    // Tüm dosyaları listeler ve galeriyi oluşturur
+    async function loadImages() {
+      gallery.innerHTML = "";
+      try {
+        const { data: files, error } = await db.storage.from(BUCKET).list("", { limit: 500, offset: 0 });
+        if (error) {
+          console.error("Liste hata:", error);
+          gallery.innerHTML = `<div class="empty">Galeri yüklenemedi (console'a bak).</div>`;
+          return;
+        }
+        if (!files || files.length === 0) {
+          gallery.innerHTML = `<div class="empty">Henüz yüklenmiş fotoğraf yok.</div>`;
+          return;
+        }
 
-      if (error) {
-        console.error(error);
-        alert("Yükleme hatası: " + error.message);
-      } else {
-        const { data: publicUrlData } = db.storage
-          .from('avatars')
-          .getPublicUrl(fileName);
+        // En son yüklenenler üstte olsun diye ters çevir
+        files.reverse();
 
-        const imageUrl = publicUrlData.publicUrl;
-        document.getElementById('preview').src = imageUrl;
-        document.getElementById('preview').style.display = 'block';
-        const urlBox = document.getElementById('urlBox');
-        urlBox.innerText = imageUrl;
-        urlBox.style.display = 'block';
+        for (const f of files) {
+          // Kendi public URL'imizi oluşturuyoruz (bu kesin çalışır, getPublicUrl sorun çıkarsa bile)
+          const imageUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(f.name)}`;
+
+          const tile = document.createElement("div");
+          tile.className = "tile";
+
+          const img = document.createElement("img");
+          img.src = imageUrl;
+          img.alt = f.name;
+          img.onerror = () => { img.style.opacity = 0.6; img.style.filter = "grayscale(40%)"; };
+
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const ts = Number(f.name.split("_")[0]);
+          const dateText = isNaN(ts) ? "" : new Date(ts).toLocaleString();
+          meta.innerText = `${f.name.replace(/^\d+_/, "")}\n${dateText}`;
+
+          tile.appendChild(img);
+          tile.appendChild(meta);
+          gallery.appendChild(tile);
+        }
+      } catch (e) {
+        console.error("Beklenmeyen hata:", e);
+        gallery.innerHTML = `<div class="empty">Beklenmeyen hata (console'a bak).</div>`;
       }
     }
+
+    // Upload işlemi
+    async function uploadImage() {
+      const file = fileInput.files[0];
+      if (!file) return alert("Lütfen önce bir dosya seçin.");
+
+      uploadBtn.disabled = true;
+      uploadBtn.innerText = "Yükleniyor...";
+
+      const timestamp = Date.now();
+      const safeName = file.name.replace(/\s+/g, "_");
+      const fileName = `${timestamp}_${safeName}`;
+
+      try {
+        const { data, error } = await db.storage.from(BUCKET).upload(fileName, file, { cacheControl: "3600", upsert: false });
+
+        if (error) {
+          console.error("Upload error:", error);
+          alert("Yükleme hatası: " + error.message);
+          uploadBtn.disabled = false;
+          uploadBtn.innerText = "Yükle";
+          return;
+        }
+
+        // Manuel public URL oluştur
+        const imageUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(fileName)}`;
+
+        // Önizleme ve URL göster
+        preview.src = imageUrl;
+        preview.style.display = "block";
+        previewArea.innerHTML = "";
+        previewArea.appendChild(preview);
+        urlBox.innerText = imageUrl;
+        urlBox.style.display = "block";
+
+        // Galeriyi güncelle
+        await loadImages();
+
+      } catch (err) {
+        console.error("Beklenmeyen hata:", err);
+        alert("Beklenmeyen hata, konsola bak.");
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.innerText = "Yükle";
+        fileInput.value = ""; // input'u temizle
+      }
+    }
+
+    // Sayfa açıldığında galeriyi yükle
+    window.addEventListener("load", loadImages);
   </script>
 </body>
 </html>
