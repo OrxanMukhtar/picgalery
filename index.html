@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Supabase Fotoğraf Yükleme</title>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      gap: 1rem;
+    }
+    .card {
+      background: white;
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      text-align: center;
+      width: 300px;
+    }
+    input[type="file"] {
+      margin-top: 10px;
+    }
+    img {
+      max-width: 100%;
+      border-radius: 10px;
+      margin-top: 10px;
+      display: none;
+    }
+    .url-box {
+      background: #f0f0f0;
+      border-radius: 8px;
+      padding: 5px 10px;
+      word-wrap: break-word;
+      font-size: 14px;
+      display: none;
+    }
+    button {
+      background-color: #0070f3;
+      color: white;
+      border: none;
+      padding: 10px 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      margin-top: 10px;
+    }
+    button:hover {
+      background-color: #0059c9;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Fotoğraf Yükle</h2>
+    <input type="file" id="fileInput" accept="image/*" />
+    <button onclick="uploadImage()">Yükle</button>
+    <img id="preview" alt="Yüklenen fotoğraf" />
+    <div id="urlBox" class="url-box"></div>
+  </div>
+
+  <script>
+    const { createClient } = supabase;
+    const supabaseUrl = "https://nzwtpytrvxpokqaxfehl.supabase.co";
+    const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im56d3RweXRydnhwb2txYXhmZWhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE0MDQ0NzQsImV4cCI6MjA3Njk4MDQ3NH0.ztNES4FU6_DmacpDSYTa9H_M_bsLRM9iGqdfzclc7Zk";
+    const db = createClient(supabaseUrl, supabaseKey);
+
+    async function uploadImage() {
+      const file = document.getElementById('fileInput').files[0];
+      if (!file) {
+        alert("Lütfen bir fotoğraf seçin.");
+        return;
+      }
+
+      const fileName = `${Date.now()}_${file.name}`;
+      const { data, error } = await db.storage
+        .from('avatars') // Supabase'de 'avatars' bucket'ı oluşturulmuş olmalı
+        .upload(fileName, file);
+
+      if (error) {
+        console.error(error);
+        alert("Yükleme hatası: " + error.message);
+      } else {
+        const { data: publicUrlData } = db.storage
+          .from('avatars')
+          .getPublicUrl(fileName);
+
+        const imageUrl = publicUrlData.publicUrl;
+        document.getElementById('preview').src = imageUrl;
+        document.getElementById('preview').style.display = 'block';
+        const urlBox = document.getElementById('urlBox');
+        urlBox.innerText = imageUrl;
+        urlBox.style.display = 'block';
+      }
+    }
+  </script>
+</body>
+</html>
